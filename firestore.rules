@@ -1,0 +1,176 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function hasVerifiedEmail(targetLowerEmail) {
+      return 'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == targetLowerEmail;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.uid == 'pfj5mM8kmUPKbceodbGe63AXaJ82' ||
+        hasVerifiedEmail('lusiagampalid@gmail.com') ||
+        hasVerifiedEmail('g-98245363@moe-dl.edu.my') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAdminRole(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt']) &&
+        data.uid is string && data.uid == adminId && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudentProfile(data, studentId) {
+      return data.keys().hasAll([
+          'uid', 'playerName', 'kelas', 'tabungRM', 'scorePoints',
+          'completedCount', 'cleanCount', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'playerName', 'kelas', 'tabungRM', 'scorePoints',
+          'completedCount', 'cleanCount', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == studentId && isValidId(data.uid) &&
+        data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 40 &&
+        data.kelas is string && data.kelas.size() <= 30 &&
+        data.tabungRM is number && data.tabungRM >= 0 && data.tabungRM <= 1000 &&
+        data.scorePoints is number && data.scorePoints >= 0 && data.scorePoints <= 2000 &&
+        data.completedCount is number && data.completedCount >= 0 && data.completedCount <= 6 &&
+        data.cleanCount is number && data.cleanCount >= 0 && data.cleanCount <= data.completedCount &&
+        data.m1 is bool && data.m2 is bool && data.m3 is bool &&
+        data.m4 is bool && data.m5 is bool && data.m6 is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isInitialStudentState(data) {
+      return data.tabungRM == 100 &&
+        data.scorePoints == 0 &&
+        data.completedCount == 0 &&
+        data.cleanCount == 0 &&
+        !data.m1 && !data.m2 && !data.m3 &&
+        !data.m4 && !data.m5 && !data.m6;
+    }
+
+    function isValidStudentPrivateInfo(data, studentId) {
+      return data.keys().hasAll(['uid', 'email', 'googleDisplayName', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'googleDisplayName', 'updatedAt']) &&
+        data.uid is string && data.uid == studentId && isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 120 &&
+        data.googleDisplayName is string && data.googleDisplayName.size() <= 80 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassroomSettings(data) {
+      return data.keys().hasAll(['announcement', 'allowAllMissions', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['announcement', 'allowAllMissions', 'updatedBy', 'updatedAt']) &&
+        data.announcement is string && data.announcement.size() <= 200 &&
+        data.allowAllMissions is bool &&
+        data.updatedBy is string && isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminRole(incoming(), adminId) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (isOwner(studentId) || isAdmin());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().uid == request.auth.uid);
+      allow create: if isValidId(studentId) &&
+        isValidStudentProfile(incoming(), studentId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (isOwner(studentId) && isInitialStudentState(incoming())));
+      allow update: if isValidId(studentId) &&
+        isValidStudentProfile(incoming(), studentId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(studentId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'playerName', 'kelas', 'tabungRM', 'scorePoints',
+              'completedCount', 'cleanCount', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(studentId);
+
+      match /private/info {
+        allow get: if isValidId(studentId) && (isOwner(studentId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(studentId) &&
+          isValidStudentPrivateInfo(incoming(), studentId) &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/students/$(studentId)) &&
+          (
+            isAdmin() ||
+            (isOwner(studentId) && hasVerifiedEmail(incoming().email.lower()))
+          );
+        allow update: if isValidId(studentId) &&
+          isValidStudentPrivateInfo(incoming(), studentId) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'googleDisplayName', 'updatedAt']) &&
+          existsAfter(/databases/$(database)/documents/students/$(studentId)) &&
+          (
+            isAdmin() ||
+            (isOwner(studentId) && hasVerifiedEmail(incoming().email.lower()))
+          );
+        allow delete: if isAdmin() && isValidId(studentId);
+      }
+    }
+
+    match /settings/classroom {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        isValidClassroomSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

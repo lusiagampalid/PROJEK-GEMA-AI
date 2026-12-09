@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted teacher/admin registry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Student game progress and scores in Misi Tokey Cilik (no PII stored in this document).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "kelas": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "tabungRM": {
+          "type": "number"
+        },
+        "scorePoints": {
+          "type": "number"
+        },
+        "completedCount": {
+          "type": "number"
+        },
+        "cleanCount": {
+          "type": "number"
+        },
+        "m1": {
+          "type": "boolean"
+        },
+        "m2": {
+          "type": "boolean"
+        },
+        "m3": {
+          "type": "boolean"
+        },
+        "m4": {
+          "type": "boolean"
+        },
+        "m5": {
+          "type": "boolean"
+        },
+        "m6": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "playerName",
+        "kelas",
+        "tabungRM",
+        "scorePoints",
+        "completedCount",
+        "cleanCount",
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5",
+        "m6",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentPrivateInfo": {
+      "title": "StudentPrivateInfo",
+      "description": "Isolated PII for a student account (Google email and account display name).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "googleDisplayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "googleDisplayName", "updatedAt"]
+    },
+    "ClassroomSettings": {
+      "title": "ClassroomSettings",
+      "description": "Global classroom announcement and mission unlock mode controlled by Admin.",
+      "type": "object",
+      "properties": {
+        "announcement": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "allowAllMissions": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["announcement", "allowAllMissions", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRole"
+      },
+      "description": "Admin/teacher role registry."
+    },
+    "/students/{studentId}": {
+      "schema": {
+        "$ref": "#/entities/StudentProfile"
+      },
+      "description": "Student gameplay progress and RM balance."
+    },
+    "/students/{studentId}/private/info": {
+      "schema": {
+        "$ref": "#/entities/StudentPrivateInfo"
+      },
+      "description": "Isolated student PII (Google email)."
+    },
+    "/settings/classroom": {
+      "schema": {
+        "$ref": "#/entities/ClassroomSettings"
+      },
+      "description": "Shared classroom announcement and teacher unlock toggle."
+    }
+  }
+}
